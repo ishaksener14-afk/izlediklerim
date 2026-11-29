@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <title>İzlediklerim</title>
+<script>try{const t=JSON.parse(localStorage.getItem('izlediklerim_v1')).theme;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 /* VOICE sade, iOS ayarlar ekranı kadar sakin
    IDEA kişisel film/dizi defteri
@@ -22,6 +23,7 @@
 --bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#e9e9ee,#2c2c2e);
 --ink:light-dark(#000,#fff);--sub:light-dark(#6c6c70,#98989f);--line:light-dark(#d1d1d6,#38383a);
 --acc:light-dark(#5856d6,#7d7aff);--imdb:#f5c518;--red:light-dark(#ff3b30,#ff453a);--green:light-dark(#248a3d,#30d158)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
@@ -131,6 +133,8 @@ a{color:var(--acc)}
 
   <section class="view" id="v-settings">
     <h1>Ayarlar</h1>
+    <div class="lbl">Görünüm</div>
+    <div class="seg" id="theme" style="margin-bottom:6px"><button data-t="auto">Otomatik</button><button data-t="light">Açık</button><button data-t="dark">Koyu</button></div>
     <div class="lbl">OMDb API anahtarı</div>
     <input class="kin" id="key" placeholder="Örn. a1b2c3d4" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button class="btn" id="key-save">Kaydet ve dene</button>
@@ -393,14 +397,14 @@ $('#banner').addEventListener('click', e => { if (e.target.closest('#match-next'
 
 function pickerHtml(v) {
   const val = v ?? 7;
-  return `<div class="picker"><div class="pv" id="pv">${fmt(val)}<small> / 10</small></div><div class="pr"><button data-step="-0.5" aria-label="Azalt">−</button><input type="range" id="pr" min="1" max="10" step="0.5" value="${val}" aria-label="Puan"><button data-step="0.5" aria-label="Artır">+</button></div><div class="ticks"><span>1</span><span>5,5</span><span>10</span></div></div>`;
+  return `<div class="picker"><div class="pv" id="pv">${fmt(val)}<small> / 10</small></div><div class="pr"><button data-step="-0.1" aria-label="Azalt">−</button><input type="range" id="pr" min="1" max="10" step="0.1" value="${val}" aria-label="Puan"><button data-step="0.1" aria-label="Artır">+</button></div><div class="ticks"><span>1</span><span>10</span></div><p class="note" style="text-align:center;margin-bottom:0">Kaydırarak yaklaş, − / + ile 0,1 hassas ayarla</p></div>`;
 }
-const pickVal = () => parseFloat($('#pr').value);
+const pickVal = () => Math.round(parseFloat($('#pr').value) * 10) / 10;
 $('#sbody').addEventListener('input', e => { if (e.target.id === 'pr') $('#pv').innerHTML = fmt(pickVal()) + '<small> / 10</small>'; });
 
 $('#sbody').addEventListener('click', async e => {
   const st = e.target.closest('[data-step]');
-  if (st) { const r = $('#pr'); r.value = Math.max(1, Math.min(10, pickVal() + parseFloat(st.dataset.step))); r.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  if (st) { const r = $('#pr'); r.value = Math.max(1, Math.min(10, Math.round((pickVal() + parseFloat(st.dataset.step)) * 10) / 10)); r.dispatchEvent(new Event('input', { bubbles: true })); return; }
   const se = e.target.closest('[data-season]');
   if (se) { const n = +se.dataset.season; pickFor = pickFor === n ? null : n; detail(openId); return; }
   const mm = e.target.closest('[data-match]');
@@ -458,6 +462,14 @@ $('#tabs').addEventListener('click', e => {
 });
 
 // ---- ayarlar
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = dark ? '#000000' : '#f2f2f7'; });
+  [...$('#theme').children].forEach(b => b.classList.toggle('on', b.dataset.t === (t || 'auto')));
+}
+applyTheme(S.theme);
+$('#theme').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; save(); applyTheme(S.theme); });
 $('#key').value = S.key || '';
 $('#key-save').onclick = async () => {
   S.key = $('#key').value.trim(); save();
