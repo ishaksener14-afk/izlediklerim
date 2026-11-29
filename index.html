@@ -149,7 +149,10 @@ a{color:var(--acc)}
     <button class="btn sec" id="exp">Yedeği dosya olarak indir</button>
     <button class="btn sec" id="copy">Yedeği panoya kopyala</button>
     <button class="btn sec" id="imp">Yedekten geri yükle</button>
-    <input type="file" id="impf" accept=".json,application/json" hidden>
+    <input type="file" id="impf" hidden>
+    <div class="lbl">Kod ile yükle</div>
+    <textarea id="code" class="kin" style="height:110px;padding:10px 12px;resize:vertical;font-size:14px" placeholder="Claude’un verdiği kodu buraya yapıştır" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <button class="btn" id="code-load">Kodu yükle</button>
     <p class="note">Kayıtların bu telefonda, bu uygulamanın içinde durur. Ara sıra yedek almanı öneririm.</p>
   </section>
 </main>
@@ -242,7 +245,7 @@ function renderWatched() {
       : it.type === 'series' ? `<span class="pill prog">${it.imported ? rd + ' sezon puanlı' : rd + '/' + it.seasons.length + ' sezon'}</span>` : `<span class="pill prog">Puan yok</span>`;
     const right = it.imported ? `<span class="pill warn">Eşleştir</span>` : `<span class="pill imdb">IMDb ${fmt(it.imdb)}</span>`;
     return `<button class="row" data-id="${esc(it.id)}">${posterHtml(it.poster)}<div class="meta"><div class="t">${esc(it.title)}</div><div class="s">${subLine(it)}</div></div><div class="scores">${left}${right}</div></button>`;
-  }).join('') : `<div class="empty"><b>${all.length ? 'Eşleşen yok' : 'Henüz bir şey yok'}</b>${all.length ? 'Aramayı veya filtreyi değiştir.' : 'Alttaki Ekle sekmesinden dizi veya film arat.'}</div>`;
+  }).join('') : `<div class="empty"><b>${all.length ? 'Eşleşen yok' : 'Henüz bir şey yok'}</b>${all.length ? 'Aramayı veya filtreyi değiştir.' : 'Alttaki Ekle sekmesinden dizi veya film arat.<br><br><button class="btn" data-go-code>Kod ile puanlarımı yükle</button>'}</div>`;
 }
 function renderLater() {
   const l = Object.values(S.items).filter(i => i.status === 'later').sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -486,6 +489,42 @@ $('#exp').onclick = () => {
 };
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(backup()); toast('Yedek panoya kopyalandı'); } catch (e) { toast('Kopyalanamadı'); } };
 $('#imp').onclick = () => $('#impf').click();
+function importData(d) {
+  if (!d || typeof d.items !== 'object') throw 0;
+  const n = Object.keys(d.items).length;
+  if (d.key && !S.key) { S.key = d.key; $('#key').value = d.key; }
+  for (const [id, it] of Object.entries(d.items)) if (!S.items[id]) S.items[id] = it;
+  save(); renderAll(); toast(n + ' kayıt yüklendi');
+  document.querySelector('[data-v="watched"]').click();
+  enrich();
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-go-code]')) return;
+  document.querySelector('[data-v="settings"]').click();
+  setTimeout(() => { $('#code').scrollIntoView({ block: 'center' }); $('#code').focus(); }, 80);
+});
+// Kısa kod: {"k":anahtar,"i":[[idNo, ad, eklenmeSn, puan, "f"|"d", "sezon:bölüm:puan;...", toplamBölüm]]}
+function parseCode(txt) {
+  const c = JSON.parse(txt.trim());
+  if (c.items) return c;
+  const items = {};
+  for (const [n, title, at, sc, t, ss, ep] of c.i) {
+    const id = 'tt' + n;
+    const it = { id, pending: true, status: 'watched', title, type: t === 'd' ? 'series' : 'movie', added: at * 1000, score: null, imdb: null, poster: null, year: '' };
+    if (it.type === 'movie') it.score = sc;
+    else {
+      it.overall = sc ?? null;
+      it.seasons = ss ? ss.split(';').map(x => { const [a, b, s] = x.split(':'); return { n: +a, episodes: +b, score: s === 'None' || s === 'null' || s === '' ? null : +s }; }) : [];
+      if (ep) it.eps = ep;
+    }
+    items[id] = it;
+  }
+  return { key: c.k, items };
+}
+$('#code-load').onclick = () => {
+  try { importData(parseCode($('#code').value)); $('#code').value = ''; }
+  catch (err) { toast('Kod okunamadı, tamamını kopyaladığından emin ol'); }
+};
 $('#impf').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
