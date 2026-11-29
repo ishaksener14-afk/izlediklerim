@@ -203,7 +203,7 @@ function mine(it) {
   if (!it.imported && allRated(it)) return seasonAvg(it);
   return it.overall ?? null;
 }
-const eps = it => (it.seasons || []).reduce((a, s) => a + (s.episodes || 0), 0) || it.eps || 0;
+const eps = it => it.eps || (it.seasons || []).reduce((a, s) => a + (s.episodes || 0), 0) || 0;
 
 function posterHtml(p, cls = 'poster') {
   return okUrl(p) ? `<img class="${cls}" src="${esc(p)}" alt="" loading="lazy">` : `<div class="${cls}">Afiş yok</div>`;
@@ -223,7 +223,7 @@ function renderWatched() {
   const rated = all.map(mine).filter(v => v != null);
   $('#stats').innerHTML = `<div><b>${all.length}</b><span>Toplam</span></div><div><b>${all.filter(i => i.type === 'movie').length}</b><span>Film</span></div><div><b>${all.filter(i => i.type === 'series').length}</b><span>Dizi</span></div><div class="avg"><b>${rated.length ? fmt(rated.reduce((a, b) => a + b, 0) / rated.length) : '–'}</b><span>Ortalamam</span></div>`;
   const um = all.filter(i => i.imported).length;
-  $('#banner').innerHTML = um ? `<div class="card ban"><div><b>${um} kayıt IMDb ile eşleşmeyi bekliyor</b><span>Her birinde doğru yapımı seçmen yeterli, puanların korunur.</span></div><button class="btn" id="match-next">Sırayla eşleştir</button></div>` : '';
+  if (!enriching) $('#banner').innerHTML = um ? `<div class="card ban"><div><b>${um} kayıt IMDb ile eşleşmeyi bekliyor</b><span>Her birinde doğru yapımı seçmen yeterli, puanların korunur.</span></div><button class="btn" id="match-next">Sırayla eşleştir</button></div>` : '';
   const q = $('#q-watched').value.trim().toLocaleLowerCase('tr');
   let l = all.filter(i => (filt === 'all' || i.type === filt) && (!q || i.title.toLocaleLowerCase('tr').includes(q)));
   const so = $('#sort').value;
@@ -480,13 +480,50 @@ $('#impf').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (!d || typeof d.items !== 'object') throw 0;
     const n = Object.keys(d.items).length;
+    if (d.key && !S.key) { S.key = d.key; $('#key').value = d.key; }
     Object.assign(S.items, d.items); save(); renderAll(); toast(n + ' kayıt yüklendi');
+    document.querySelector('[data-v="watched"]').click();
+    enrich();
   } catch (err) { toast('Bu dosya bir yedek değil'); }
   e.target.value = '';
 };
 
+// ---- içe aktarılan kayıtların IMDb bilgilerini tamamlama
+let enriching = false;
+async function enrich() {
+  if (enriching || !S.key) return;
+  enriching = true;
+  const list = Object.values(S.items).filter(i => i.pending);
+  let done = 0;
+  for (const old of list) {
+    $('#banner').innerHTML = `<div class="card ban"><div><b>IMDb bilgileri yükleniyor… ${done}/${list.length}</b><span>Afişler, IMDb puanları ve sezonlar ekleniyor. Uygulamayı açık tut.</span></div></div>`;
+    try {
+      const f = await fetchItem(old.id);
+      const cur = S.items[old.id]; if (!cur) continue;
+      const it = { ...f, title: cur.title, added: cur.added, status: cur.status, score: cur.score ?? null };
+      if (cur.overall != null) it.overall = cur.overall;
+      if (cur.eps) it.eps = cur.eps;
+      if (it.type === 'series') {
+        if (it.score != null && it.overall == null) { it.overall = it.score; it.score = null; }
+        for (const s of cur.seasons || []) {
+          const t = it.seasons.find(x => x.n === s.n);
+          if (t) { t.score = s.score; if (s.episodes) t.episodes = s.episodes; } else it.seasons.push({ ...s });
+        }
+        it.seasons.sort((a, b) => a.n - b.n);
+      } else if (it.score == null && cur.overall != null) it.score = cur.overall;
+      S.items[old.id] = it; save();
+    } catch (e) {
+      if (/limit|invalid api key/i.test(e.message)) { toast(errText(e)); break; }
+    }
+    done++; renderAll();
+  }
+  enriching = false; renderAll();
+  if (done) toast('IMDb bilgileri tamamlandı');
+}
+
 renderAll();
 if (!S.key) { document.querySelector('[data-v="settings"]').click(); }
+else enrich();
 }
 </script>
 </body>
