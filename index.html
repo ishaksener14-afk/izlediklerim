@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="İzlediklerim">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>İzlediklerim</title>
+<style>
+/* VOICE sade, iOS ayarlar ekranı kadar sakin
+   IDEA kişisel film/dizi defteri
+   PICTURE afişler + iki puan rozeti (Benim / IMDb)
+   COLOUR iOS gri zemin, mor vurgu, IMDb sarısı
+   LAYOUT büyük başlık, kart listeler, alt sekme çubuğu, alttan açılan sayfa */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#e9e9ee,#2c2c2e);
+--ink:light-dark(#000,#fff);--sub:light-dark(#6c6c70,#98989f);--line:light-dark(#d1d1d6,#38383a);
+--acc:light-dark(#5856d6,#7d7aff);--imdb:#f5c518;--red:light-dark(#ff3b30,#ff453a);--green:light-dark(#248a3d,#30d158)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+main{padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 96px);max-width:720px;margin:0 auto}
+h1{font-size:34px;line-height:1.1;font-weight:700;margin:8px 0 14px;letter-spacing:-.4px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border-radius:14px;overflow:hidden}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:14px 6px;margin-bottom:14px;text-align:center}
+.stats b{display:block;font-size:24px;font-weight:700}.stats span{font-size:13px;color:var(--sub)}
+.stats .avg b{color:var(--acc)}
+.field{display:flex;align-items:center;gap:8px;background:var(--card2);border-radius:11px;padding:0 10px;height:40px;margin-bottom:12px}
+.field input{border:0;background:none;outline:none;flex:1;height:100%;font-size:16px}
+.field svg{flex:none;color:var(--sub)}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:flex;flex:1;background:var(--card2);border-radius:9px;padding:2px}
+.seg button{flex:1;border:0;background:none;border-radius:7px;height:32px;font-size:14px;font-weight:500}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+select{border:0;background:var(--card2);border-radius:9px;height:36px;padding:0 10px;font-size:14px;font-weight:500;appearance:none;-webkit-appearance:none;text-align:center}
+.row{display:flex;gap:12px;align-items:center;padding:10px 14px;width:100%;border:0;background:none;text-align:left;cursor:pointer}
+.row+.row{border-top:.5px solid var(--line)}
+.poster{width:52px;height:78px;border-radius:7px;background:var(--card2);object-fit:cover;flex:none;display:grid;place-items:center;color:var(--sub);font-size:11px}
+.meta{flex:1}.meta .t{font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta .s{font-size:14px;color:var(--sub);margin-top:3px}
+.scores{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.me{font-size:22px;font-weight:700;color:var(--acc);line-height:1}
+.me small{display:block;font-size:11px;font-weight:500;color:var(--sub);text-align:right}
+.pill{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap}
+.pill.imdb{background:var(--imdb);color:#000}.pill.prog{background:var(--card2);color:var(--sub)}
+.pill.warn{background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.ban{padding:14px;margin-bottom:14px;display:flex;flex-direction:column;gap:12px}
+.ban b{display:block}.ban span{font-size:14px;color:var(--sub)}
+.gs{padding:4px 14px}.gs div{display:flex;justify-content:space-between;padding:9px 0;font-size:15px}.gs div+div{border-top:.5px solid var(--line)}.gs b{color:var(--acc)}
+.empty{text-align:center;color:var(--sub);padding:48px 20px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;font-size:17px;cursor:pointer}
+.btn.sec{background:var(--card2);color:var(--acc)}.btn.danger{background:none;color:var(--red)}
+.btn:disabled{opacity:.45}
+.btn+.btn{margin-top:10px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--line);padding:6px 0 calc(env(safe-area-inset-bottom) + 4px);z-index:5}
+nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:500;color:var(--sub);width:25%;min-height:48px;cursor:pointer}
+nav button.on{color:var(--acc)}
+.sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s;z-index:9}
+.sheetbg.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:720px;margin:0 auto;max-height:92vh;overflow-y:auto;background:var(--bg);border-radius:14px 14px 0 0;transform:translateY(102%);transition:transform .3s cubic-bezier(.2,.8,.2,1);z-index:10;padding:0 16px calc(env(safe-area-inset-bottom) + 20px);overscroll-behavior:contain}
+.sheet.on{transform:none}
+@media(prefers-reduced-motion:reduce){.sheet,.sheetbg{transition:none}}
+.grab{position:sticky;top:0;display:flex;justify-content:flex-end;padding:12px 0 4px;background:var(--bg);z-index:1}
+.grab button{border:0;background:var(--card2);border-radius:50%;width:32px;height:32px;font-size:15px;color:var(--sub);cursor:pointer}
+.hero{display:flex;gap:14px;margin-bottom:16px}
+.hero .poster{width:104px;height:156px;border-radius:10px}
+.hero h2{font-size:24px;line-height:1.15;margin:2px 0 6px}
+.hero .s{font-size:14px;color:var(--sub)}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.plot{font-size:15px;color:var(--sub);margin:0 0 16px}
+.big{display:flex;align-items:baseline;justify-content:center;gap:18px;padding:18px;margin-bottom:14px;text-align:center}
+.big div b{display:block;font-size:44px;line-height:1;font-weight:700}
+.big div span{font-size:13px;color:var(--sub)}
+.big .mine b{color:var(--acc)}
+.lbl{font-size:13px;color:var(--sub);text-transform:none;margin:18px 4px 6px}
+.season{display:flex;align-items:center;gap:10px;padding:12px 14px;width:100%;border:0;background:none;text-align:left;cursor:pointer}
+.season+.season,.season+.picker,.picker+.season{border-top:.5px solid var(--line)}
+.season .n{flex:1}.season .n span{display:block;font-size:13px;color:var(--sub)}
+.season .v{font-weight:700;color:var(--acc);font-size:19px}.season .v.no{font-weight:500;color:var(--sub);font-size:15px}
+.picker{padding:16px 14px}
+.pv{text-align:center;font-size:48px;font-weight:700;color:var(--acc);line-height:1;margin-bottom:12px}
+.pv small{font-size:18px;color:var(--sub);font-weight:500}
+.pr{display:flex;align-items:center;gap:12px}
+.pr button{width:44px;height:44px;border-radius:50%;border:0;background:var(--card2);font-size:24px;color:var(--acc);flex:none;cursor:pointer}
+input[type=range]{flex:1;accent-color:var(--acc);height:44px}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);padding:0 56px}
+.note{font-size:13px;color:var(--sub);margin:8px 4px}
+.ok{color:var(--green)}
+.kin{width:100%;height:44px;border:0;border-radius:10px;background:var(--card);padding:0 12px;font-size:16px;margin-bottom:10px}
+.steps{margin:0;padding:14px 14px 14px 34px;font-size:15px}.steps li+li{margin-top:6px}
+a{color:var(--acc)}
+.spin{width:22px;height:22px;border:2.5px solid var(--card2);border-top-color:var(--acc);border-radius:50%;animation:sp .8s linear infinite;margin:30px auto}
+@keyframes sp{to{transform:rotate(1turn)}}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;white-space:nowrap}
+.toast.on{opacity:1}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <section class="view on" id="v-watched">
+    <h1>İzlediklerim</h1>
+    <div class="card stats" id="stats"></div>
+    <div id="banner"></div>
+    <label class="field"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q-watched" type="search" placeholder="Listede ara" autocomplete="off"></label>
+    <div class="bar">
+      <div class="seg" id="seg-watched"><button data-f="all" class="on">Tümü</button><button data-f="movie">Film</button><button data-f="series">Dizi</button></div>
+      <select id="sort" aria-label="Sırala"><option value="date">Son eklenen</option><option value="mine">Benim puanım</option><option value="imdb">IMDb puanı</option><option value="name">Ada göre</option></select>
+    </div>
+    <div class="card" id="list-watched"></div>
+  </section>
+
+  <section class="view" id="v-later">
+    <h1>İzleyeceklerim</h1>
+    <div class="card" id="list-later"></div>
+  </section>
+
+  <section class="view" id="v-search">
+    <h1>Ekle</h1>
+    <label class="field"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q-search" type="search" placeholder="Dizi veya film adı (İngilizce adı daha iyi bulur)" autocomplete="off" enterkeyhint="search"></label>
+    <div id="results"></div>
+  </section>
+
+  <section class="view" id="v-settings">
+    <h1>Ayarlar</h1>
+    <div class="lbl">OMDb API anahtarı</div>
+    <input class="kin" id="key" placeholder="Örn. a1b2c3d4" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn" id="key-save">Kaydet ve dene</button>
+    <p class="note" id="key-msg"></p>
+    <div class="card"><ol class="steps">
+      <li><a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a> sayfasını aç.</li>
+      <li><b>FREE</b> seçeneğini işaretle, e-postanı yaz, gönder.</li>
+      <li>Gelen e-postadaki etkinleştirme bağlantısına dokun.</li>
+      <li>E-postadaki anahtarı buraya yapıştır.</li>
+    </ol></div>
+    <div class="lbl">Yedek</div>
+    <button class="btn sec" id="exp">Yedeği dosya olarak indir</button>
+    <button class="btn sec" id="copy">Yedeği panoya kopyala</button>
+    <button class="btn sec" id="imp">Yedekten geri yükle</button>
+    <input type="file" id="impf" accept=".json,application/json" hidden>
+    <p class="note">Kayıtların bu telefonda, bu uygulamanın içinde durur. Ara sıra yedek almanı öneririm.</p>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-v="watched" class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.15 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z"/></svg>İzlediklerim</button>
+  <button data-v="later"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2.5h12a1 1 0 0 1 1 1v18l-7-4.2-7 4.2v-18a1 1 0 0 1 1-1z"/></svg>İzleyeceklerim</button>
+  <button data-v="search"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none"/><path d="M12 7.5v9M7.5 12h9" stroke="var(--card)"/></svg>Ekle</button>
+  <button data-v="settings"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.3 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Ayarlar</button>
+</nav>
+
+<div class="sheetbg" id="sbg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"><button id="sclose" aria-label="Kapat">✕</button></div><div id="sbody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const K = 'izlediklerim_v1';
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+const fmt = n => n == null ? '–' : (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+const okUrl = u => typeof u === 'string' && u.startsWith('https://');
+const okId = id => /^tt\d+$/.test(id);
+
+let S = { key: '', items: {} };
+try { const d = JSON.parse(localStorage.getItem(K)); if (d && d.items) S = d; } catch (e) {}
+const save = () => { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) { toast('Kaydedilemedi'); } };
+
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800); }
+
+async function omdb(params) {
+  if (!S.key) throw new Error('NOKEY');
+  const u = 'https://www.omdbapi.com/?' + new URLSearchParams({ ...params, apikey: S.key });
+  const r = await fetch(u);
+  const j = await r.json();
+  if (j.Response === 'False') throw new Error(j.Error || 'Hata');
+  return j;
+}
+const errText = e => e.message === 'NOKEY' ? 'Önce Ayarlar’dan OMDb anahtarını gir.'
+  : /not found/i.test(e.message) ? 'Sonuç bulunamadı.'
+  : /invalid api key/i.test(e.message) ? 'Anahtar geçersiz veya henüz etkinleşmemiş.'
+  : /limit/i.test(e.message) ? 'Günlük istek sınırı doldu, yarın tekrar dene.'
+  : 'Bağlantı hatası: ' + e.message;
+
+// ---- skor hesapları
+function seasonAvg(it) {
+  const r = (it.seasons || []).filter(s => s.score != null);
+  return r.length ? r.reduce((a, s) => a + s.score, 0) / r.length : null;
+}
+const allRated = it => (it.seasons || []).length > 0 && it.seasons.every(s => s.score != null);
+function mine(it) {
+  if (it.type !== 'series') return it.score ?? null;
+  if (!it.imported && allRated(it)) return seasonAvg(it);
+  return it.overall ?? null;
+}
+const eps = it => (it.seasons || []).reduce((a, s) => a + (s.episodes || 0), 0) || it.eps || 0;
+
+function posterHtml(p, cls = 'poster') {
+  return okUrl(p) ? `<img class="${cls}" src="${esc(p)}" alt="" loading="lazy">` : `<div class="${cls}">Afiş yok</div>`;
+}
+function subLine(it) {
+  const a = [it.year, it.type === 'series' ? 'Dizi' : 'Film'];
+  if (it.type === 'series' && it.imported) { if (eps(it)) a.push(eps(it) + ' bölüm'); }
+  else if (it.type === 'series' && it.seasons?.length) a.push(it.seasons.length + ' sezon', eps(it) + ' bölüm');
+  else if (it.runtime && it.runtime !== 'N/A') a.push(it.runtime.replace(' min', ' dk'));
+  return a.filter(Boolean).map(esc).join(' · ');
+}
+
+// ---- listeler
+let filt = 'all';
+function renderWatched() {
+  const all = Object.values(S.items).filter(i => i.status === 'watched');
+  const rated = all.map(mine).filter(v => v != null);
+  $('#stats').innerHTML = `<div><b>${all.length}</b><span>Toplam</span></div><div><b>${all.filter(i => i.type === 'movie').length}</b><span>Film</span></div><div><b>${all.filter(i => i.type === 'series').length}</b><span>Dizi</span></div><div class="avg"><b>${rated.length ? fmt(rated.reduce((a, b) => a + b, 0) / rated.length) : '–'}</b><span>Ortalamam</span></div>`;
+  const um = all.filter(i => i.imported).length;
+  $('#banner').innerHTML = um ? `<div class="card ban"><div><b>${um} kayıt IMDb ile eşleşmeyi bekliyor</b><span>Her birinde doğru yapımı seçmen yeterli, puanların korunur.</span></div><button class="btn" id="match-next">Sırayla eşleştir</button></div>` : '';
+  const q = $('#q-watched').value.trim().toLocaleLowerCase('tr');
+  let l = all.filter(i => (filt === 'all' || i.type === filt) && (!q || i.title.toLocaleLowerCase('tr').includes(q)));
+  const so = $('#sort').value;
+  l.sort(so === 'mine' ? (a, b) => (mine(b) ?? -1) - (mine(a) ?? -1)
+    : so === 'imdb' ? (a, b) => (b.imdb ?? -1) - (a.imdb ?? -1)
+    : so === 'name' ? (a, b) => a.title.localeCompare(b.title, 'tr')
+    : (a, b) => (b.added || 0) - (a.added || 0));
+  $('#list-watched').innerHTML = l.length ? l.map(it => {
+    const m = mine(it);
+    const rd = (it.seasons || []).filter(s => s.score != null).length;
+    const left = m != null ? `<div class="me">${fmt(m)}<small>Benim</small></div>`
+      : it.type === 'series' ? `<span class="pill prog">${it.imported ? rd + ' sezon puanlı' : rd + '/' + it.seasons.length + ' sezon'}</span>` : `<span class="pill prog">Puan yok</span>`;
+    const right = it.imported ? `<span class="pill warn">Eşleştir</span>` : `<span class="pill imdb">IMDb ${fmt(it.imdb)}</span>`;
+    return `<button class="row" data-id="${esc(it.id)}">${posterHtml(it.poster)}<div class="meta"><div class="t">${esc(it.title)}</div><div class="s">${subLine(it)}</div></div><div class="scores">${left}${right}</div></button>`;
+  }).join('') : `<div class="empty"><b>${all.length ? 'Eşleşen yok' : 'Henüz bir şey yok'}</b>${all.length ? 'Aramayı veya filtreyi değiştir.' : 'Alttaki Ekle sekmesinden dizi veya film arat.'}</div>`;
+}
+function renderLater() {
+  const l = Object.values(S.items).filter(i => i.status === 'later').sort((a, b) => (b.added || 0) - (a.added || 0));
+  $('#list-later').innerHTML = l.length ? l.map(it => `<button class="row" data-id="${esc(it.id)}">${posterHtml(it.poster)}<div class="meta"><div class="t">${esc(it.title)}</div><div class="s">${subLine(it)}</div></div><div class="scores"><span class="pill imdb">IMDb ${fmt(it.imdb)}</span></div></button>`).join('')
+    : `<div class="empty"><b>Liste boş</b>İzlemek istediklerini Ekle sekmesinden buraya kaydet.</div>`;
+}
+const renderAll = () => { renderWatched(); renderLater(); };
+
+// ---- arama
+let st, sq = 0;
+$('#q-search').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => search(e.target.value.trim()), 450); });
+async function search(q) {
+  const box = $('#results'); const my = ++sq;
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="spin"></div>';
+  try {
+    const j = await omdb({ s: q });
+    if (my !== sq) return;
+    const l = (j.Search || []).filter(r => r.Type === 'movie' || r.Type === 'series');
+    box.innerHTML = l.length ? '<div class="card">' + l.map(r => {
+      const have = S.items[r.imdbID];
+      return `<button class="row" data-pre="${esc(r.imdbID)}">${posterHtml(r.Poster)}<div class="meta"><div class="t">${esc(r.Title)}</div><div class="s">${esc(r.Year)} · ${r.Type === 'series' ? 'Dizi' : 'Film'}${have ? ' · <span class="ok">Listende</span>' : ''}</div></div></button>`;
+    }).join('') + '</div>' : '<div class="empty"><b>Sonuç yok</b>Farklı bir yazım dene.</div>';
+  } catch (e) { if (my === sq) box.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
+}
+$('#results').addEventListener('click', e => { const b = e.target.closest('[data-pre]'); if (b) preview(b.dataset.pre); });
+
+async function fetchItem(id) {
+  const d = await omdb({ i: id, plot: 'short' });
+  const it = { id: d.imdbID, title: d.Title, year: d.Year, type: d.Type === 'series' ? 'series' : 'movie', poster: d.Poster, genre: d.Genre, runtime: d.Runtime, plot: d.Plot, imdb: num(d.imdbRating), total: parseInt(d.totalSeasons) || 0 };
+  if (it.type === 'series') {
+    const n = Math.min(it.total || 1, 60);
+    const res = await Promise.all(Array.from({ length: n }, (_, k) => omdb({ i: id, Season: k + 1 }).then(s => (s.Episodes || []).length).catch(() => 0)));
+    it.seasons = res.map((c, k) => ({ n: k + 1, episodes: c, score: null }));
+  }
+  return it;
+}
+
+// ---- alt sayfa
+function openSheet(html) { $('#sbody').innerHTML = html; $('#sheet').scrollTop = 0; $('#sheet').classList.add('on'); $('#sbg').classList.add('on'); }
+function closeSheet() { $('#sheet').classList.remove('on'); $('#sbg').classList.remove('on'); openId = null; }
+$('#sclose').onclick = closeSheet; $('#sbg').onclick = closeSheet;
+
+function heroHtml(it) {
+  const imdbLink = okId(it.id) ? `<a href="https://www.imdb.com/title/${it.id}/" target="_blank" rel="noopener" style="font-size:14px">IMDb’de aç</a>` : '';
+  return `<div class="hero">${posterHtml(it.poster)}<div><h2>${esc(it.title)}</h2><div class="s">${subLine(it)}</div><div class="s">${esc(it.genre && it.genre !== 'N/A' ? it.genre : '')}</div><div class="badges"><span class="pill imdb">IMDb ${fmt(it.imdb)}</span>${imdbLink}</div></div></div>${it.plot && it.plot !== 'N/A' ? `<p class="plot">${esc(it.plot)}</p>` : ''}`;
+}
+
+let pending = null;
+async function preview(id) {
+  if (S.items[id]) return detail(id);
+  openSheet('<div class="spin"></div>');
+  try {
+    pending = await fetchItem(id);
+    const it = pending;
+    openSheet(heroHtml(it) + `<button class="btn" data-act="addw">İzledim, puanla</button><button class="btn sec" data-act="addl">İzleyeceklerime ekle</button>`);
+  } catch (e) { openSheet(`<div class="empty">${esc(errText(e))}</div>`); }
+}
+
+let openId = null, pickFor = null;
+function detail(id) {
+  const it = S.items[id]; if (!it) return closeSheet();
+  openId = id;
+  if (it.imported) return importedDetail(it);
+  let h = heroHtml(it);
+  if (it.status === 'later') {
+    h += `<button class="btn" data-act="start">İzledim, puanla</button>`;
+  } else {
+    const m = mine(it);
+    h += `<div class="card big"><div class="mine"><b>${m != null ? fmt(m) : '–'}</b><span>${it.type === 'series' ? (m != null ? 'Ortalamam' : 'Bitince ortalama') : 'Benim puanım'}</span></div><div><b>${fmt(it.imdb)}</b><span>IMDb</span></div></div>`;
+    if (it.type === 'movie') {
+      h += `<div class="card">${pickerHtml(it.score)}</div><button class="btn" data-act="savemovie" style="margin-top:12px">Puanı kaydet</button>`;
+    } else {
+      const rd = it.seasons.filter(s => s.score != null).length;
+      h += `<div class="lbl">Sezonlar · ${rd}/${it.seasons.length} puanlandı</div><div class="card">` + it.seasons.map(s =>
+        `<button class="season" data-season="${s.n}"><div class="n">${s.n}. Sezon<span>${s.episodes ? s.episodes + ' bölüm' : 'Bölüm sayısı yok'}</span></div><div class="v${s.score == null ? ' no' : ''}">${s.score == null ? 'Puanla' : fmt(s.score)}</div></button>` +
+        (pickFor === s.n ? `<div class="picker-wrap">${pickerHtml(s.score)}<div style="padding:0 14px 14px;display:flex;gap:10px"><button class="btn sec" data-act="clearseason">Puanı sil</button><button class="btn" data-act="saveseason" style="margin:0">Kaydet</button></div></div>` : '')
+      ).join('') + '</div>';
+      h += `<p class="note">${allRated(it) ? 'Tüm sezonlar puanlandı, ortalaman hesaplandı.' : it.overall != null ? 'Gruptaki genel puanın gösteriliyor. Tüm sezonları puanlarsan ortalama sezonlardan hesaplanır.' : 'Son sezonu da puanladığında ortalaman otomatik çıkar.'}</p>`;
+    }
+  }
+  h += `<button class="btn sec" data-act="refresh" style="margin-top:18px">IMDb bilgilerini yenile</button>`;
+  h += it.status === 'watched' ? `<button class="btn sec" data-act="tolater">İzleyeceklerime taşı</button>` : '';
+  h += `<div id="delbox"><button class="btn danger" data-act="del">Listeden sil</button></div>`;
+  const keep = $('#sheet').classList.contains('on') ? $('#sheet').scrollTop : 0;
+  openSheet(h); $('#sheet').scrollTop = keep;
+}
+
+// ---- WhatsApp'tan gelen kayıtları IMDb ile eşleştirme
+const unmatched = () => Object.values(S.items).filter(i => i.imported).sort((a, b) => (a.added || 0) - (b.added || 0));
+function importedDetail(it) {
+  const d = it.added ? new Date(it.added).toLocaleDateString('tr-TR') : '';
+  let g = '';
+  if (it.type === 'movie') g = `<div><span>Puanın</span><b>${fmt(it.score)}</b></div>`;
+  else {
+    if (it.overall != null) g += `<div><span>Genel${it.eps ? ' · ' + it.eps + ' bölüm' : ''}</span><b>${fmt(it.overall)}</b></div>`;
+    g += (it.seasons || []).map(s => `<div><span>${s.n}. Sezon${s.episodes ? ' · ' + s.episodes + ' bölüm' : ''}</span><b>${fmt(s.score)}</b></div>`).join('');
+  }
+  const left = unmatched().length;
+  openSheet(`<h2 style="font-size:24px;margin:0 0 4px">${esc(it.title)}</h2><div class="note" style="margin:0 0 12px">WhatsApp grubundan · ${esc(d)} · ${left} kayıt kaldı</div>
+  <div class="card gs">${g}</div>
+  <div class="lbl">IMDb’de doğru yapımı seç</div>
+  <label class="field"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="mq" type="search" value="${esc(it.title.replace(/\s*\(.*?\)\s*/g, ' ').trim())}" autocomplete="off"></label>
+  <p class="note" style="margin-top:-4px">Bulamazsa İngilizce adını yaz (örn. Ördeklerin Göçü → Migration).</p>
+  <div id="mres"><div class="spin"></div></div>
+  <button class="btn sec" data-act="skip" style="margin-top:14px">Şimdilik atla</button>
+  <div id="delbox"><button class="btn danger" data-act="del">Listeden sil</button></div>`);
+  msearch($('#mq').value.trim());
+}
+let mt, mq = 0;
+async function msearch(q) {
+  const box = $('#mres'); if (!box) return; const my = ++mq;
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="spin"></div>';
+  try {
+    const j = await omdb({ s: q });
+    if (my !== mq || !$('#mres')) return;
+    const l = (j.Search || []).filter(r => r.Type === 'movie' || r.Type === 'series');
+    box.innerHTML = l.length ? '<div class="card">' + l.map(r => `<button class="row" data-match="${esc(r.imdbID)}">${posterHtml(r.Poster)}<div class="meta"><div class="t">${esc(r.Title)}</div><div class="s">${esc(r.Year)} · ${r.Type === 'series' ? 'Dizi' : 'Film'}</div></div></button>`).join('') + '</div>' : '<div class="empty">Sonuç yok. Farklı veya İngilizce ad dene.</div>';
+  } catch (e) { if (my === mq && $('#mres')) box.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
+}
+$('#sbody').addEventListener('input', e => { if (e.target.id === 'mq') { clearTimeout(mt); mt = setTimeout(() => msearch(e.target.value.trim()), 450); } });
+async function doMatch(oldId, newId) {
+  const old = S.items[oldId]; if (!old) return;
+  $('#mres').innerHTML = '<div class="spin"></div>';
+  try {
+    const f = await fetchItem(newId);
+    const ex = S.items[newId];
+    const b = ex && !ex.imported ? ex : { ...f };
+    if (f.type === 'movie') {
+      const v = old.type === 'movie' ? old.score : (old.overall ?? seasonAvg(old));
+      if (b.score == null) b.score = v;
+    } else {
+      b.seasons = b.seasons || [];
+      if (old.type === 'series') {
+        for (const s of old.seasons || []) {
+          const t = b.seasons.find(x => x.n === s.n);
+          if (!t) b.seasons.push({ ...s }); else if (t.score == null) t.score = s.score;
+        }
+        b.seasons.sort((x, y) => x.n - y.n);
+        if (old.overall != null && b.overall == null) b.overall = old.overall;
+      } else if (b.overall == null) b.overall = old.score;
+    }
+    b.status = 'watched'; b.added = old.added || Date.now(); delete b.imported;
+    delete S.items[oldId]; S.items[b.id] = b; save(); renderAll();
+    toast('Eşleşti: ' + b.title);
+    const nx = unmatched()[0];
+    if (nx) detail(nx.id); else { detail(b.id); toast('Tüm kayıtlar eşleşti'); }
+  } catch (e) { $('#mres').innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
+}
+$('#banner').addEventListener('click', e => { if (e.target.closest('#match-next')) { const n = unmatched()[0]; if (n) { pickFor = null; detail(n.id); } } });
+
+function pickerHtml(v) {
+  const val = v ?? 7;
+  return `<div class="picker"><div class="pv" id="pv">${fmt(val)}<small> / 10</small></div><div class="pr"><button data-step="-0.5" aria-label="Azalt">−</button><input type="range" id="pr" min="1" max="10" step="0.5" value="${val}" aria-label="Puan"><button data-step="0.5" aria-label="Artır">+</button></div><div class="ticks"><span>1</span><span>5,5</span><span>10</span></div></div>`;
+}
+const pickVal = () => parseFloat($('#pr').value);
+$('#sbody').addEventListener('input', e => { if (e.target.id === 'pr') $('#pv').innerHTML = fmt(pickVal()) + '<small> / 10</small>'; });
+
+$('#sbody').addEventListener('click', async e => {
+  const st = e.target.closest('[data-step]');
+  if (st) { const r = $('#pr'); r.value = Math.max(1, Math.min(10, pickVal() + parseFloat(st.dataset.step))); r.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  const se = e.target.closest('[data-season]');
+  if (se) { const n = +se.dataset.season; pickFor = pickFor === n ? null : n; detail(openId); return; }
+  const mm = e.target.closest('[data-match]');
+  if (mm) { doMatch(openId, mm.dataset.match); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, it = S.items[openId];
+  if (a === 'skip') { const u = unmatched(); const i = u.findIndex(x => x.id === openId); const n = u[(i + 1) % u.length]; if (n && n.id !== openId) detail(n.id); else closeSheet(); return; }
+  if (a === 'addw' || a === 'addl') {
+    const p = pending; if (!p) return;
+    p.status = a === 'addw' ? 'watched' : 'later'; p.added = Date.now(); p.score = null;
+    S.items[p.id] = p; save(); renderAll(); pending = null; pickFor = null;
+    toast(a === 'addw' ? 'İzlediklerine eklendi' : 'İzleyeceklerine eklendi');
+    search($('#q-search').value.trim());
+    if (a === 'addw') detail(p.id); else closeSheet();
+  } else if (a === 'start') { it.status = 'watched'; it.added = Date.now(); save(); renderAll(); detail(it.id); toast('İzlediklerine taşındı'); }
+  else if (a === 'tolater') { it.status = 'later'; save(); renderAll(); closeSheet(); toast('İzleyeceklerine taşındı'); }
+  else if (a === 'savemovie') { it.score = pickVal(); save(); renderAll(); detail(it.id); toast('Puan kaydedildi'); }
+  else if (a === 'saveseason' || a === 'clearseason') {
+    const s = it.seasons.find(x => x.n === pickFor); if (!s) return;
+    s.score = a === 'saveseason' ? pickVal() : null;
+    const nx = it.seasons.find(x => x.score == null);
+    pickFor = a === 'saveseason' && nx ? nx.n : null;
+    save(); renderAll(); detail(it.id);
+    toast(a === 'saveseason' ? (allRated(it) ? 'Ortalaman: ' + fmt(seasonAvg(it)) : s.n + '. sezon kaydedildi') : 'Puan silindi');
+  } else if (a === 'refresh') {
+    b.disabled = true; b.textContent = 'Yenileniyor…';
+    try {
+      const f = await fetchItem(it.id);
+      Object.assign(it, { title: f.title, year: f.year, poster: f.poster, genre: f.genre, runtime: f.runtime, plot: f.plot, imdb: f.imdb, total: f.total });
+      if (it.type === 'series') {
+        const old = it.seasons || [];
+        it.seasons = f.seasons.map(s => ({ ...s, score: old.find(o => o.n === s.n)?.score ?? null }));
+      }
+      save(); renderAll(); detail(it.id); toast('Güncellendi');
+    } catch (err) { toast(errText(err)); b.disabled = false; b.textContent = 'IMDb bilgilerini yenile'; }
+  } else if (a === 'del') {
+    $('#delbox').innerHTML = `<p class="note" style="text-align:center">“${esc(it.title)}” silinsin mi? Puanların da gider.</p><button class="btn danger" data-act="delyes" style="font-weight:700">Evet, sil</button><button class="btn sec" data-act="delno">Vazgeç</button>`;
+  } else if (a === 'delyes') { delete S.items[it.id]; save(); renderAll(); closeSheet(); toast('Silindi'); }
+  else if (a === 'delno') detail(it.id);
+});
+
+// ---- listeler: tıklama, filtre
+['#list-watched', '#list-later'].forEach(s => $(s).addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) { pickFor = null; detail(b.dataset.id); } }));
+$('#seg-watched').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; filt = b.dataset.f; [...$('#seg-watched').children].forEach(x => x.classList.toggle('on', x === b)); renderWatched(); });
+$('#q-watched').addEventListener('input', renderWatched);
+$('#sort').addEventListener('change', renderWatched);
+
+// ---- sekmeler
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  [...$('#tabs').children].forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v));
+  window.scrollTo(0, 0);
+  if (b.dataset.v === 'search') setTimeout(() => $('#q-search').focus(), 50);
+});
+
+// ---- ayarlar
+$('#key').value = S.key || '';
+$('#key-save').onclick = async () => {
+  S.key = $('#key').value.trim(); save();
+  const m = $('#key-msg'); m.className = 'note'; m.textContent = 'Deneniyor…';
+  try { await omdb({ i: 'tt0111161' }); m.className = 'note ok'; m.textContent = 'Anahtar çalışıyor. Ekle sekmesinden arayabilirsin.'; }
+  catch (e) { m.textContent = errText(e); }
+};
+const backup = () => JSON.stringify({ app: 'izlediklerim', v: 1, date: new Date().toISOString(), items: S.items }, null, 1);
+$('#exp').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([backup()], { type: 'application/json' }));
+  a.download = 'izlediklerim-yedek-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText(backup()); toast('Yedek panoya kopyalandı'); } catch (e) { toast('Kopyalanamadı'); } };
+$('#imp').onclick = () => $('#impf').click();
+$('#impf').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || typeof d.items !== 'object') throw 0;
+    const n = Object.keys(d.items).length;
+    Object.assign(S.items, d.items); save(); renderAll(); toast(n + ' kayıt yüklendi');
+  } catch (err) { toast('Bu dosya bir yedek değil'); }
+  e.target.value = '';
+};
+
+renderAll();
+if (!S.key) { document.querySelector('[data-v="settings"]').click(); }
+}
+</script>
+</body>
+</html>
