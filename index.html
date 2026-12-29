@@ -193,6 +193,20 @@ async function omdb(params) {
   if (j.Response === 'False') throw new Error(j.Error || 'Hata');
   return j;
 }
+// OMDb Türkçe adları çoğu zaman ı/ş/ğ/ç olmadan tutar (örn. "Sümela'nin Sifresi"),
+// bu yüzden aramayı birkaç yazımla dener ve sonuçları birleştirir.
+async function omdbSearch(q) {
+  const a = q.replace(/ı/g, 'i').replace(/İ/g, 'I').replace(/ş/g, 's').replace(/Ş/g, 'S').replace(/ğ/g, 'g').replace(/Ğ/g, 'G').replace(/ç/g, 'c').replace(/Ç/g, 'C');
+  const b = a.replace(/ö/g, 'o').replace(/Ö/g, 'O').replace(/ü/g, 'u').replace(/Ü/g, 'U');
+  const variants = [...new Set([q, a, b])];
+  const seen = new Set(), out = []; let lastErr = null;
+  for (const v of variants) {
+    try { for (const r of (await omdb({ s: v })).Search || []) if (!seen.has(r.imdbID)) { seen.add(r.imdbID); out.push(r); } }
+    catch (e) { if (!/not found/i.test(e.message)) lastErr = e; }
+  }
+  if (!out.length) throw lastErr || new Error('Movie not found!');
+  return { Search: out };
+}
 const errText = e => e.message === 'NOKEY' ? 'Önce Ayarlar’dan OMDb anahtarını gir.'
   : /not found/i.test(e.message) ? 'Sonuç bulunamadı.'
   : /invalid api key/i.test(e.message) ? 'Anahtar geçersiz veya henüz etkinleşmemiş.'
@@ -262,7 +276,7 @@ async function search(q) {
   if (q.length < 2) { box.innerHTML = ''; return; }
   box.innerHTML = '<div class="spin"></div>';
   try {
-    const j = await omdb({ s: q });
+    const j = await omdbSearch(q);
     if (my !== sq) return;
     const l = (j.Search || []).filter(r => r.Type === 'movie' || r.Type === 'series');
     box.innerHTML = l.length ? '<div class="card">' + l.map(r => {
@@ -361,7 +375,7 @@ async function msearch(q) {
   if (q.length < 2) { box.innerHTML = ''; return; }
   box.innerHTML = '<div class="spin"></div>';
   try {
-    const j = await omdb({ s: q });
+    const j = await omdbSearch(q);
     if (my !== mq || !$('#mres')) return;
     const l = (j.Search || []).filter(r => r.Type === 'movie' || r.Type === 'series');
     box.innerHTML = l.length ? '<div class="card">' + l.map(r => `<button class="row" data-match="${esc(r.imdbID)}">${posterHtml(r.Poster)}<div class="meta"><div class="t">${esc(r.Title)}</div><div class="s">${esc(r.Year)} · ${r.Type === 'series' ? 'Dizi' : 'Film'}</div></div></button>`).join('') + '</div>' : '<div class="empty">Sonuç yok. Farklı veya İngilizce ad dene.</div>';
