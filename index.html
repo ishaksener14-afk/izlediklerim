@@ -135,7 +135,11 @@ a{color:var(--acc)}
     <h1>Ayarlar</h1>
     <div class="lbl">Görünüm</div>
     <div class="seg" id="theme" style="margin-bottom:6px"><button data-t="auto">Otomatik</button><button data-t="light">Açık</button><button data-t="dark">Koyu</button></div>
-    <div class="lbl">OMDb API anahtarı</div>
+    <div class="lbl">TMDB API anahtarı (Türkçe arama)</div>
+    <input class="kin" id="tkey" placeholder="32 karakterlik anahtar" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn" id="tkey-save">Kaydet ve dene</button>
+    <p class="note" id="tkey-msg"></p>
+    <div class="lbl">OMDb API anahtarı (IMDb puanı)</div>
     <input class="kin" id="key" placeholder="Örn. a1b2c3d4" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button class="btn" id="key-save">Kaydet ve dene</button>
     <p class="note" id="key-msg"></p>
@@ -276,6 +280,12 @@ async function search(q) {
   if (q.length < 2) { box.innerHTML = ''; return; }
   box.innerHTML = '<div class="spin"></div>';
   try {
+    if (S.tkey) {
+      const l = await tmdbSearch(q);
+      if (my !== sq) return;
+      box.innerHTML = l.length ? '<div class="card">' + l.map(r => `<button class="row" data-pre="${esc(r.ref)}">${posterHtml(r.poster)}<div class="meta"><div class="t">${esc(r.title)}</div><div class="s">${esc(r.year)} · ${r.type === 'series' ? 'Dizi' : 'Film'}${r.orig && r.orig !== r.title ? ' · ' + esc(r.orig) : ''}</div></div></button>`).join('') + '</div>' : '<div class="empty"><b>Sonuç yok</b>Farklı bir yazım dene.</div>';
+      return;
+    }
     const j = await omdbSearch(q);
     if (my !== sq) return;
     const l = (j.Search || []).filter(r => r.Type === 'movie' || r.Type === 'series');
@@ -298,6 +308,44 @@ async function fetchItem(id) {
   return it;
 }
 
+// ---- TMDB: Türkçe adlarla arama, doğru bölüm sayıları; IMDb puanı yine OMDb'den
+const TIMG = 'https://image.tmdb.org/t/p/w342';
+async function tmdb(path, params = {}) {
+  const r = await fetch('https://api.themoviedb.org/3/' + path + '?' + new URLSearchParams({ ...params, api_key: S.tkey, language: 'tr-TR' }));
+  const j = await r.json();
+  if (!r.ok) throw new Error(r.status === 401 ? 'Invalid API key' : (j.status_message || 'Hata'));
+  return j;
+}
+async function tmdbSearch(q) {
+  const j = await tmdb('search/multi', { query: q, include_adult: 'false' });
+  return (j.results || []).filter(r => r.media_type === 'movie' || r.media_type === 'tv').map(r => ({
+    ref: 'tmdb:' + r.media_type + ':' + r.id,
+    title: r.title || r.name, orig: r.original_title || r.original_name,
+    year: (r.release_date || r.first_air_date || '').slice(0, 4),
+    type: r.media_type === 'tv' ? 'series' : 'movie',
+    poster: r.poster_path ? TIMG + r.poster_path : null
+  }));
+}
+async function fetchTmdb(kind, tid) {
+  const d = await tmdb(kind + '/' + tid, { append_to_response: 'external_ids' });
+  const imdbId = d.imdb_id || d.external_ids?.imdb_id || null;
+  const it = {
+    id: imdbId && okId(imdbId) ? imdbId : 'tmdb-' + kind + '-' + tid, tmdb: { kind, id: tid },
+    title: d.title || d.name, year: (d.release_date || d.first_air_date || '').slice(0, 4) + (kind === 'tv' && d.status !== 'Returning Series' && d.last_air_date ? '–' + d.last_air_date.slice(0, 4) : kind === 'tv' ? '–' : ''),
+    type: kind === 'tv' ? 'series' : 'movie', poster: d.poster_path ? TIMG + d.poster_path : null,
+    genre: (d.genres || []).map(g => g.name).join(', '), runtime: d.runtime ? d.runtime + ' min' : '', plot: d.overview || '', imdb: null
+  };
+  if (kind === 'tv') {
+    it.seasons = (d.seasons || []).filter(s => s.season_number > 0).map(s => ({ n: s.season_number, episodes: s.episode_count || 0, score: null }));
+    it.total = it.seasons.length;
+  }
+  if (okId(it.id) && S.key) {
+    try { const o = await omdb({ i: it.id }); it.imdb = num(o.imdbRating); if (!it.poster && okUrl(o.Poster)) it.poster = o.Poster; } catch (e) {}
+  }
+  return it;
+}
+const refresh = it => it.tmdb ? fetchTmdb(it.tmdb.kind, it.tmdb.id) : fetchItem(it.id);
+
 // ---- alt sayfa
 function openSheet(html) { $('#sbody').innerHTML = html; $('#sheet').scrollTop = 0; $('#sheet').classList.add('on'); $('#sbg').classList.add('on'); }
 function closeSheet() { $('#sheet').classList.remove('on'); $('#sbg').classList.remove('on'); openId = null; }
@@ -313,7 +361,11 @@ async function preview(id) {
   if (S.items[id]) return detail(id);
   openSheet('<div class="spin"></div>');
   try {
-    pending = await fetchItem(id);
+    if (id.startsWith('tmdb:')) {
+      const [, kind, tid] = id.split(':');
+      pending = await fetchTmdb(kind, tid);
+      if (S.items[pending.id]) { const old = S.items[pending.id]; if (!old.tmdb) { old.tmdb = pending.tmdb; save(); } return detail(pending.id); }
+    } else pending = await fetchItem(id);
     const it = pending;
     openSheet(heroHtml(it) + `<button class="btn" data-act="addw">İzledim, puanla</button><button class="btn sec" data-act="addl">İzleyeceklerime ekle</button>`);
   } catch (e) { openSheet(`<div class="empty">${esc(errText(e))}</div>`); }
@@ -449,8 +501,8 @@ $('#sbody').addEventListener('click', async e => {
   } else if (a === 'refresh') {
     b.disabled = true; b.textContent = 'Yenileniyor…';
     try {
-      const f = await fetchItem(it.id);
-      Object.assign(it, { title: f.title, year: f.year, poster: f.poster, genre: f.genre, runtime: f.runtime, plot: f.plot, imdb: f.imdb, total: f.total });
+      const f = await refresh(it);
+      Object.assign(it, { title: it.title || f.title, year: f.year || it.year, poster: f.poster || it.poster, genre: f.genre || it.genre, runtime: f.runtime || it.runtime, plot: f.plot || it.plot, imdb: f.imdb ?? it.imdb, total: f.total, tmdb: f.tmdb || it.tmdb });
       if (it.type === 'series') {
         const old = it.seasons || [];
         it.seasons = f.seasons.map(s => ({ ...s, score: old.find(o => o.n === s.n)?.score ?? null }));
@@ -488,6 +540,13 @@ function applyTheme(t) {
 applyTheme(S.theme);
 $('#theme').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; save(); applyTheme(S.theme); });
 $('#key').value = S.key || '';
+$('#tkey').value = S.tkey || '';
+$('#tkey-save').onclick = async () => {
+  S.tkey = $('#tkey').value.trim(); save();
+  const m = $('#tkey-msg'); m.className = 'note'; m.textContent = 'Deneniyor…';
+  try { await tmdb('movie/550'); m.className = 'note ok'; m.textContent = 'TMDB çalışıyor. Artık Türkçe adlarla arayabilirsin.'; }
+  catch (e) { m.textContent = /invalid api key/i.test(e.message) ? 'TMDB anahtarı geçersiz.' : 'Bağlantı hatası: ' + e.message; }
+};
 $('#key-save').onclick = async () => {
   S.key = $('#key').value.trim(); save();
   const m = $('#key-msg'); m.className = 'note'; m.textContent = 'Deneniyor…';
@@ -507,8 +566,9 @@ function importData(d) {
   if (!d || typeof d.items !== 'object') throw 0;
   const n = Object.keys(d.items).length;
   if (d.key && !S.key) { S.key = d.key; $('#key').value = d.key; }
+  if (d.tkey) { S.tkey = d.tkey; $('#tkey').value = d.tkey; }
   for (const [id, it] of Object.entries(d.items)) if (!S.items[id]) S.items[id] = it;
-  save(); renderAll(); toast(n + ' kayıt yüklendi');
+  save(); renderAll(); toast(n ? n + ' kayıt yüklendi' : 'Ayarlar kaydedildi');
   document.querySelector('[data-v="watched"]').click();
   enrich();
 }
@@ -522,7 +582,7 @@ function parseCode(txt) {
   const c = JSON.parse(txt.trim());
   if (c.items) return c;
   const items = {};
-  for (const [n, title, at, sc, t, ss, ep] of c.i) {
+  for (const [n, title, at, sc, t, ss, ep] of c.i || []) {
     const id = 'tt' + n;
     const it = { id, pending: true, status: 'watched', title, type: t === 'd' ? 'series' : 'movie', added: at * 1000, score: null, imdb: null, poster: null, year: '' };
     if (it.type === 'movie') it.score = sc;
@@ -533,7 +593,7 @@ function parseCode(txt) {
     }
     items[id] = it;
   }
-  return { key: c.k, items };
+  return { key: c.k, tkey: c.t, items };
 }
 $('#code-load').onclick = () => {
   try { importData(parseCode($('#code').value)); $('#code').value = ''; }
