@@ -139,6 +139,8 @@ a{color:var(--acc)}
     <input class="kin" id="tkey" placeholder="32 karakterlik anahtar" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button class="btn" id="tkey-save">Kaydet ve dene</button>
     <p class="note" id="tkey-msg"></p>
+    <button class="btn sec" id="tr-names">Listedeki İngilizce adları Türkçe yap</button>
+    <p class="note" id="tr-msg"></p>
     <div class="lbl">OMDb API anahtarı (IMDb puanı)</div>
     <input class="kin" id="key" placeholder="Örn. a1b2c3d4" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button class="btn" id="key-save">Kaydet ve dene</button>
@@ -547,6 +549,30 @@ $('#tkey-save').onclick = async () => {
   try { await tmdb('movie/550'); m.className = 'note ok'; m.textContent = 'TMDB çalışıyor. Artık Türkçe adlarla arayabilirsin.'; }
   catch (e) { m.textContent = /invalid api key/i.test(e.message) ? 'TMDB anahtarı geçersiz.' : 'Bağlantı hatası: ' + e.message; }
 };
+// Kayıtlı yapımların adlarını TMDB'deki Türkçe adlarla değiştirir.
+// Kullanıcının Türkçe harfle yazdığı adlara (ı, ş, ğ, ç, ö, ü, İ…) dokunmaz.
+async function turkishNames() {
+  const m = $('#tr-msg'), b = $('#tr-names');
+  if (!S.tkey) { m.textContent = 'Önce TMDB anahtarını kaydet.'; return; }
+  const list = Object.values(S.items).filter(i => okId(i.id) && !/[ıİşŞğĞçÇöÖüÜ]/.test(i.title));
+  b.disabled = true; let changed = 0, done = 0;
+  for (const it of list) {
+    m.textContent = `Bakılıyor… ${done}/${list.length}`;
+    try {
+      const j = await tmdb('find/' + it.id, { external_source: 'imdb_id' });
+      const r = (j.movie_results || [])[0] || (j.tv_results || [])[0];
+      if (r) {
+        const tr = r.title || r.name;
+        if (!it.tmdb) it.tmdb = { kind: j.movie_results?.length ? 'movie' : 'tv', id: String(r.id) };
+        if (tr && tr !== it.title) { it.title = tr; changed++; }
+      }
+    } catch (e) { if (/invalid api key/i.test(e.message)) { m.textContent = 'TMDB anahtarı geçersiz.'; break; } }
+    done++;
+  }
+  save(); renderAll(); b.disabled = false;
+  m.className = 'note ok'; m.textContent = changed ? `${changed} yapımın adı Türkçe yapıldı.` : 'Değiştirilecek İngilizce ad bulunamadı.';
+}
+$('#tr-names').onclick = turkishNames;
 $('#key-save').onclick = async () => {
   S.key = $('#key').value.trim(); save();
   const m = $('#key-msg'); m.className = 'note'; m.textContent = 'Deneniyor…';
